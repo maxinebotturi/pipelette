@@ -27,13 +27,38 @@ jobs:
     needs: test
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t pipelette:ci .
-      - name: The container starts and answers /health
+
+      - name: Build and start with the compose file
+        run: docker compose up -d --build --wait
+
+      - name: /health answers without a token
+        run: curl -fsS http://127.0.0.1:8000/health
+
+      - name: /whoami refuses a request without a token
+        run: test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/whoami)" = 401
+
+      - name: A token made by the admin command works, then stops once revoked
         run: |
-          docker run -d --name pipelette -p 8000:8000 pipelette:ci
-          for attempt in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:8000/health; then exit 0; fi
-            sleep 1
-          done
-          docker logs pipelette
-          exit 1
+          output=$(docker compose run --rm -T admin token new ci --scope sms:send)
+          token=$(printf '%s\n' "$output" | grep -oE 'pip_[A-Za-z0-9_-]+' | head -n 1)
+          echo "::add-mask::$token"
+
+          curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:8000/whoami
+          echo
+
+          docker compose run --rm -T admin token list
+          docker compose run --rm -T admin token revoke ci
+
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $token" http://127.0.0.1:8000/whoami)
+          echo "after revocation: $code"
+          test "$code" = 401
+
+      - name: The service does not run as root and cannot write its config
+        run: |
+          test "$(docker compose exec -T pipelette id -u)" != 0
+          ! docker compose exec -T pipelette touch /config/clients.toml
+
+      - name: Logs
+        if: always()
+        run: docker compose logs

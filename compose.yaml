@@ -8,10 +8,42 @@ services:
       # Reachable only from the host by default. Set PIPELETTE_BIND in .env
       # (see .env.example) to open it to the local network.
       - "${PIPELETTE_BIND:-127.0.0.1}:8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      # The API clients. The service only reads them.
+      - ./config:/config:ro
     read_only: true
     tmpfs:
       - /tmp
     cap_drop:
       - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Administration commands. Not started by "up"; run on demand:
+  #   docker compose run --rm admin token new backup-nas --scope sms:send
+  #   docker compose run --rm admin token list
+  #   docker compose run --rm admin token revoke backup-nas
+  admin:
+    build: .
+    image: pipelette:dev
+    profiles:
+      - admin
+    entrypoint: ["pipelette"]
+    command: ["--help"]
+    # Runs as root to write ./config, which belongs to root on the host. It
+    # has no network, and its only capability is the one that lets root write
+    # in a folder owned by another account.
+    user: "0:0"
+    network_mode: none
+    volumes:
+      - ./config:/config
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
