@@ -40,11 +40,12 @@ with its own rights.
 ```sh
 git clone https://github.com/maxinebotturi/pipelette
 cd pipelette
-docker compose up -d --build
+docker compose up -d --build --wait
 curl http://127.0.0.1:8000/health
 ```
 
-The interactive documentation is served at `/docs`. The API only listens on
+`--wait` returns once the service is ready to answer, which takes a few seconds
+on a Raspberry Pi. The interactive documentation is served at `/docs`. The API only listens on
 the host itself by default; see `.env.example` to open it to your network.
 
 ## Development
