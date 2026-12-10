@@ -40,11 +40,12 @@ with its own rights.
 ```sh
 git clone https://github.com/maxinebotturi/pipelette
 cd pipelette
-docker compose up -d --build
+docker compose up -d --build --wait
 curl http://127.0.0.1:8000/health
 ```
 
-The interactive documentation is served at `/docs`. The API only listens on
+`--wait` returns once the service is ready to answer, which takes a few seconds
+on a Raspberry Pi. The interactive documentation is served at `/docs`. The API only listens on
 the host itself by default; see `.env.example` to open it to your network.
 
 ## Development
@@ -55,3 +56,16 @@ pip install -e ".[dev]"
 ruff check .
 pytest
 ```
+
+## License
+
+Copyright (C) 2026 Maxine Botturi
+
+Pipelette is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. It comes with no warranty. See [LICENSE](LICENSE) for the full text.
+
+Later steps build on [python-gammu](https://github.com/gammu/python-gammu)
+(GPL-2.0-or-later) and [Piper](https://github.com/OHF-Voice/piper1-gpl)
+(GPL-3.0-or-later).

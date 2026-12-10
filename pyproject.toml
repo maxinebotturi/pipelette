@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "pipelette"
 dynamic = ["version"]
 description = "Self-hosted SMS and voice-call API for a SIM7600 modem: text messages and text-to-speech calls behind one REST API."
 readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
@@ -15,7 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "httpx>=0.27",
+    "httpx2",
     "pytest>=8",
     "ruff>=0.6",
 ]
