@@ -1,27 +1,22 @@
-from fastapi.testclient import TestClient
-
 from pipelette import __version__
-from pipelette.app import create_app
 
 
-def test_health_reports_ok_and_version():
-    client = TestClient(create_app())
-
-    response = client.get("/health")
+def test_health_reports_ok_and_version(api):
+    response = api.get("/health")
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "version": __version__}
 
 
-def test_health_is_documented():
-    client = TestClient(create_app())
+def test_health_needs_no_token(api):
+    assert api.get("/health").status_code == 200
 
-    paths = client.get("/openapi.json").json()["paths"]
+
+def test_health_is_documented(api):
+    paths = api.get("/openapi.json").json()["paths"]
 
     assert "/health" in paths
 
 
-def test_unknown_route_is_not_found():
-    client = TestClient(create_app())
-
-    assert client.get("/nope").status_code == 404
+def test_unknown_route_is_not_found(api):
+    assert api.get("/nope").status_code == 404

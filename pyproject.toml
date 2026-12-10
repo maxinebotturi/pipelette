@@ -15,6 +15,9 @@ dependencies = [
     "uvicorn>=0.30",
 ]
 
+[project.scripts]
+pipelette = "pipelette.cli:main"
+
 [project.optional-dependencies]
 dev = [
     "httpx2",
