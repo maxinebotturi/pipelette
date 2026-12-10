@@ -1,0 +1,17 @@
+services:
+  pipelette:
+    build: .
+    image: pipelette:dev
+    container_name: pipelette
+    restart: unless-stopped
+    ports:
+      # Reachable only from the host by default. Set PIPELETTE_BIND in .env
+      # (see .env.example) to open it to the local network.
+      - "${PIPELETTE_BIND:-127.0.0.1}:8000:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
