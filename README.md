@@ -11,24 +11,25 @@ Docker container.
 
 ## Status
 
-Early development. Tokens and settings are in place; no SMS or call yet.
+Early development. Sending SMS works; reading them and voice calls are next.
 
 | Step | Content | State |
 |---|---|---|
 | 1 | Project skeleton, `GET /health`, Docker image, CI | done |
 | 2 | Configuration and per-client API tokens | done |
-| 3 | Sending SMS (python-gammu) | next |
-| 4 | Reading received SMS | planned |
+| 3 | Sending SMS (python-gammu), modem state, limits, journal | done |
+| 4 | Reading received SMS | next |
 | 5 | Voice calls with text-to-speech (Piper) | planned |
 | 6 | Production setup: reverse proxy, TLS, recovery after USB drops | planned |
 
-## Planned API
+## API
 
 | Route | Purpose |
 |---|---|
 | `GET /health` | Service and modem state (done, modem state to come) |
 | `GET /whoami` | Check a token: its client, scopes and limits (done) |
-| `POST /sms` | Send a text message |
+| `GET /modem` | Operator, network state and signal of the modem (done) |
+| `POST /sms` | Send a text message (done) |
 | `GET /sms` | Read received messages |
 | `POST /calls` | Call a number and read a text out loud |
 | `GET /calls/{id}` | Outcome of a call |
@@ -101,6 +102,68 @@ How it is kept safe:
 - Creating or revoking a token takes effect at once, without a restart.
 - If the file is ever invalid, every token is refused until it is fixed.
 
+## Sending an SMS
+
+```sh
+curl -H "Authorization: Bearer pip_..." -H "Content-Type: application/json" \
+     -d '{"text": "Backup done."}' http://127.0.0.1:8000/sms
+```
+
+`to` is optional: without it the message goes to the default number. The
+answer comes once the modem has taken the message.
+
+| Answer | Meaning |
+|---|---|
+| 200 | Sent. `parts` tells how many SMS the text took |
+| 401, 403 | No valid token, token without `sms:send`, or recipient not allowed |
+| 422 | Empty text, malformed number, or text longer than 4 SMS |
+| 429 | Hourly limit of the client reached; `Retry-After` gives the wait |
+| 503 | The modem could not send; `detail` says why. Nothing is retried |
+
+One SMS holds 160 characters, or 70 as soon as one character is outside the
+basic GSM alphabet (emoji, "ê", "ç"...). Longer texts are cut into up to 4 SMS.
+
+## Connecting the modem
+
+Add to `.env`, then run `docker compose up -d --wait`:
+
+```sh
+COMPOSE_FILE=compose.yaml:compose.modem.yaml
+PIPELETTE_SMS_PORT=/dev/serial/by-id/usb-...-if02-port0
+```
+
+`ls -l /dev/serial/by-id/` lists the ports; on a SIM7600 the SMS port ends in
+`if02-port0`. Only one program can use it at a time. `GET /modem` tells whether
+Pipelette reaches the modem. If the modem is unplugged and plugged back, restart
+the container so that it gets the port again.
+
+## Journal
+
+Each message asked leaves one line in `logs/pipelette.log`, sent or not: time,
+client, last two digits of the number, length. Never the text.
+
+```sh
+sudo install -d -o 10001 -g 10001 logs
+```
+
+The folder must belong to the account of the service, number 10001. To rotate
+the file with logrotate, save this as `/etc/logrotate.d/pipelette` with the
+path of your installation:
+
+```
+/opt/pipelette/logs/pipelette.log {
+    monthly
+    rotate 12
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 10001 10001
+}
+```
+
+The service notices the new file by itself; no restart is needed.
+
 ## Development
 
 ```sh
@@ -119,6 +182,6 @@ terms of the GNU General Public License as published by the Free Software
 Foundation, either version 3 of the License, or (at your option) any later
 version. It comes with no warranty. See [LICENSE](LICENSE) for the full text.
 
-Later steps build on [python-gammu](https://github.com/gammu/python-gammu)
-(GPL-2.0-or-later) and [Piper](https://github.com/OHF-Voice/piper1-gpl)
-(GPL-3.0-or-later).
+Pipelette uses [python-gammu](https://github.com/gammu/python-gammu)
+(GPL-2.0-or-later); voice calls will build on
+[Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0-or-later).

@@ -3,6 +3,7 @@
 .env
 .venv
 config
+logs
 tests
 **/__pycache__
 *.egg-info

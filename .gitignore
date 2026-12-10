@@ -1,6 +1,7 @@
 # Secrets and local settings
 .env
 config/
+logs/
 
 # Python
 __pycache__/

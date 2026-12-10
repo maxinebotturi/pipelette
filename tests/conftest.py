@@ -1,6 +1,37 @@
 import pytest
 
+from pipelette.modem import ModemStatus
 from pipelette.settings import Settings
+
+#: Numbers reserved for fiction by the French regulator: nobody owns them.
+MINE = "+33639980000"
+OTHER = "+33639980001"
+STRANGER = "+33639980099"
+
+
+class FakeModem:
+    """Stands in for the modem: remembers what it was asked, fails on demand."""
+
+    def __init__(self):
+        self.sent = []
+        self.fail_with = None
+
+    def send_sms(self, number, text, unicode):
+        if self.fail_with is not None:
+            raise self.fail_with
+        self.sent.append({"number": number, "text": text, "unicode": unicode})
+        return 1
+
+    def status(self):
+        if self.fail_with is not None:
+            raise self.fail_with
+        return ModemStatus(
+            manufacturer="SIMCOM",
+            model="SIM7600G-H",
+            operator="Fake Telecom",
+            network_state="HomeNetwork",
+            signal_percent=77,
+        )
 
 
 @pytest.fixture
@@ -10,16 +41,31 @@ def clients_file(tmp_path):
 
 
 @pytest.fixture
-def settings(clients_file):
-    return Settings(clients_file=clients_file)
+def journal_file(tmp_path):
+    return tmp_path / "pipelette.log"
 
 
 @pytest.fixture
-def app(settings):
+def settings(clients_file, journal_file):
+    return Settings(
+        clients_file=clients_file,
+        journal_file=journal_file,
+        allowed_numbers=(MINE, OTHER),
+        default_number=MINE,
+    )
+
+
+@pytest.fixture
+def modem():
+    return FakeModem()
+
+
+@pytest.fixture
+def app(settings, modem):
     # Imported here so that the tests of plain modules run without FastAPI.
     from pipelette.app import create_app
 
-    return create_app(settings)
+    return create_app(settings, modem)
 
 
 @pytest.fixture

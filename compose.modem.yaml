@@ -1,0 +1,13 @@
+# Gives the modem to the service. Used together with compose.yaml: set
+#   COMPOSE_FILE=compose.yaml:compose.modem.yaml
+# in .env, along with PIPELETTE_SMS_PORT (see .env.example).
+services:
+  pipelette:
+    devices:
+      # Left: the port on the host, by its stable name. Right: its fixed name
+      # inside the container, the only one the code knows.
+      - "${PIPELETTE_SMS_PORT:?set PIPELETTE_SMS_PORT in .env}:/dev/modem-sms"
+    group_add:
+      # Serial ports belong to the "dialout" group, number 20 on Debian and
+      # Raspberry Pi OS. Check with: getent group dialout
+      - "${PIPELETTE_DIALOUT_GID:-20}"

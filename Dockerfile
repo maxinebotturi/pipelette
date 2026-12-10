@@ -5,8 +5,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# The service never needs root: it gets its own account without a shell.
-RUN useradd --system --no-create-home --shell /usr/sbin/nologin pipelette
+# The service never needs root: it gets its own account without a shell. Its
+# number is fixed so that the journal folder on the host can be given to it
+# (chown 10001), and /logs exists for the case where no folder is mounted.
+RUN groupadd --gid 10001 pipelette \
+    && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin pipelette \
+    && install -d -o pipelette -g pipelette /logs
 
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./

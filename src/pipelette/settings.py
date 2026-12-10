@@ -34,6 +34,13 @@ class Settings:
     #: Hourly limits applied to clients that define none of their own.
     sms_per_hour: int = 20
     calls_per_hour: int = 5
+    #: Modem port used for SMS, as seen inside the container, and how Gammu
+    #: should talk to it ("at" suits the SIM7600).
+    sms_device: str = "/dev/modem-sms"
+    sms_connection: str = "at"
+    sms_model: str = ""
+    #: Journal of the messages asked. None: journal lines go to the output only.
+    journal_file: Path | None = Path("/logs/pipelette.log")
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Self:
@@ -60,7 +67,28 @@ class Settings:
             docs=_boolean(env, "PIPELETTE_DOCS", defaults.docs),
             sms_per_hour=_count(env, "PIPELETTE_SMS_PER_HOUR", defaults.sms_per_hour),
             calls_per_hour=_count(env, "PIPELETTE_CALLS_PER_HOUR", defaults.calls_per_hour),
+            sms_device=env.get("PIPELETTE_SMS_DEVICE", "").strip() or defaults.sms_device,
+            sms_connection=(
+                env.get("PIPELETTE_SMS_CONNECTION", "").strip() or defaults.sms_connection
+            ),
+            sms_model=env.get("PIPELETTE_SMS_MODEL", "").strip(),
+            journal_file=_journal(env, defaults.journal_file),
         )
+
+
+def _journal(env: Mapping[str, str], default: Path | None) -> Path | None:
+    value = env.get("PIPELETTE_JOURNAL_FILE", "").strip()
+    if not value:
+        return default
+    if value.lower() in _FALSE | {"none"}:
+        return None
+    return Path(value)
+
+
+def normalise_number(value: str) -> str | None:
+    """Return `value` as an international number, or None if it is not one."""
+    number = value.replace(" ", "")
+    return number if E164.fullmatch(number) else None
 
 
 def _number(value: str, variable: str) -> str:
