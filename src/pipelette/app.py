@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The HTTP API.
 
 Only the health route exists for now. SMS and calls arrive in later steps.

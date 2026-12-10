@@ -55,3 +55,16 @@ pip install -e ".[dev]"
 ruff check .
 pytest
 ```
+
+## License
+
+Copyright (C) 2026 Maxine Botturi
+
+Pipelette is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. It comes with no warranty. See [LICENSE](LICENSE) for the full text.
+
+Later steps build on [python-gammu](https://github.com/gammu/python-gammu)
+(GPL-2.0-or-later) and [Piper](https://github.com/OHF-Voice/piper1-gpl)
+(GPL-3.0-or-later).
