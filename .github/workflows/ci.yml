@@ -28,6 +28,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Settings and journal folder, as on a real host
+        run: |
+          printf 'PIPELETTE_ALLOWED_NUMBERS=+33639980000\n' > .env
+          mkdir logs
+          sudo chown 10001:10001 logs
+
+      - name: The modem compose file is valid
+        run: |
+          PIPELETTE_SMS_PORT=/dev/null \
+            docker compose -f compose.yaml -f compose.modem.yaml config --quiet
+
       - name: Build and start with the compose file
         run: docker compose up -d --build --wait
 
@@ -46,6 +57,18 @@ jobs:
           curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:8000/whoami
           echo
 
+          # No modem here: sending must fail cleanly, and leave a journal line.
+          auth="Authorization: Bearer $token"
+          code=$(curl -s -o /tmp/sms.json -w '%{http_code}' -H "$auth" \
+            -H 'Content-Type: application/json' -d '{"text": "CI test"}' \
+            http://127.0.0.1:8000/sms)
+          cat /tmp/sms.json; echo
+          test "$code" = 503
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "$auth" \
+            http://127.0.0.1:8000/modem)" = 503
+          sudo cat logs/pipelette.log
+          sudo grep -q 'sms client=ci result=failed to=…00' logs/pipelette.log
+
           docker compose run --rm -T admin token list
           docker compose run --rm -T admin token revoke ci
 
@@ -62,3 +85,18 @@ jobs:
       - name: Logs
         if: always()
         run: docker compose logs
+
+  arm64:
+    name: Image for the Raspberry Pi (arm64)
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the arm64 image
+        run: docker buildx build --platform linux/arm64 --load -t pipelette:arm64 .
+      - name: Gammu and Pipelette load on arm64
+        run: |
+          docker run --rm --platform linux/arm64 --entrypoint python pipelette:arm64 \
+            -c "import gammu, pipelette.app; print('arm64 ok', pipelette.__version__)"

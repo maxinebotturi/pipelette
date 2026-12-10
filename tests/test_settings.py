@@ -115,3 +115,33 @@ def test_empty_values_fall_back_to_defaults():
     )
 
     assert settings == Settings()
+
+
+def test_modem_and_journal_defaults():
+    settings = Settings.from_env({})
+
+    assert settings.sms_device == "/dev/modem-sms"
+    assert settings.sms_connection == "at"
+    assert settings.sms_model == ""
+    assert settings.journal_file == Path("/logs/pipelette.log")
+
+
+def test_modem_and_journal_can_be_set():
+    settings = Settings.from_env(
+        {
+            "PIPELETTE_SMS_DEVICE": "/dev/ttyUSB7",
+            "PIPELETTE_SMS_CONNECTION": "at115200",
+            "PIPELETTE_SMS_MODEL": "dummy",
+            "PIPELETTE_JOURNAL_FILE": "/somewhere/journal.log",
+        }
+    )
+
+    assert settings.sms_device == "/dev/ttyUSB7"
+    assert settings.sms_connection == "at115200"
+    assert settings.sms_model == "dummy"
+    assert settings.journal_file == Path("/somewhere/journal.log")
+
+
+@pytest.mark.parametrize("value", ["none", "None", "off", "false"])
+def test_journal_file_can_be_turned_off(value):
+    assert Settings.from_env({"PIPELETTE_JOURNAL_FILE": value}).journal_file is None
