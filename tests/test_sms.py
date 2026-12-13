@@ -1,6 +1,6 @@
 import pytest
 
-from pipelette.sms import MAX_PARTS, mask, plan
+from pipelette.sms import MAX_PARTS, mask, plan, shorten
 
 
 def test_plain_text_uses_the_basic_alphabet():
@@ -64,3 +64,24 @@ def test_longest_accepted_texts():
 def test_mask_keeps_only_the_last_two_digits():
     assert mask("+33639980042") == "…42"
     assert "3398" not in mask("+33639980042")
+
+
+def test_text_that_fits_is_not_shortened():
+    assert shorten("Backup done.") == "Backup done."
+    assert shorten("a" * 612) == "a" * 612
+    assert shorten("ê" * 268) == "ê" * 268
+    assert shorten("") == ""
+
+
+@pytest.mark.parametrize("text", ["a" * 613, "a" * 2000, "ê" * 269, "word " * 200, "👍" * 300])
+def test_text_too_long_is_cut_to_fit_and_marked(text):
+    shortened = shorten(text)
+
+    assert plan(shortened).parts == MAX_PARTS
+    assert shortened.endswith("...")
+    assert text.startswith(shortened[:-3])
+
+
+def test_shortening_keeps_as_much_as_fits():
+    assert shorten("a" * 613) == "a" * 609 + "..."
+    assert shorten("ê" * 269) == "ê" * 265 + "..."

@@ -41,6 +41,20 @@ class Settings:
     sms_model: str = ""
     #: Journal of the messages asked. None: journal lines go to the output only.
     journal_file: Path | None = Path("/logs/pipelette.log")
+    #: Modem ports used for calls, as seen inside the container: one for the
+    #: commands, one for the sound.
+    call_command_device: str = "/dev/modem-at"
+    call_audio_device: str = "/dev/modem-audio"
+    #: The Piper voice that speaks, and the folder holding its files.
+    voice: str = "fr_FR-siwis-medium"
+    voices_dir: Path = Path("/voices")
+    #: How many times the message is said, how loud (1 to 100), and how long
+    #: the phone may ring before giving up.
+    call_repeat: int = 2
+    call_volume: int = 45
+    call_ring_seconds: int = 30
+    #: Send the text by SMS when a call does not go through.
+    call_sms_fallback: bool = True
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Self:
@@ -73,7 +87,42 @@ class Settings:
             ),
             sms_model=env.get("PIPELETTE_SMS_MODEL", "").strip(),
             journal_file=_journal(env, defaults.journal_file),
+            call_command_device=(
+                env.get("PIPELETTE_CALL_COMMAND_DEVICE", "").strip()
+                or defaults.call_command_device
+            ),
+            call_audio_device=(
+                env.get("PIPELETTE_CALL_AUDIO_DEVICE", "").strip() or defaults.call_audio_device
+            ),
+            voice=_voice(env, defaults.voice),
+            voices_dir=Path(env.get("PIPELETTE_VOICES_DIR", "").strip() or defaults.voices_dir),
+            call_repeat=_within(env, "PIPELETTE_CALL_REPEAT", defaults.call_repeat, 1, 5),
+            call_volume=_within(env, "PIPELETTE_CALL_VOLUME", defaults.call_volume, 1, 100),
+            call_ring_seconds=_within(
+                env, "PIPELETTE_CALL_RING_SECONDS", defaults.call_ring_seconds, 5, 120
+            ),
+            call_sms_fallback=_boolean(
+                env, "PIPELETTE_CALL_SMS_FALLBACK", defaults.call_sms_fallback
+            ),
         )
+
+
+def _voice(env: Mapping[str, str], default: str) -> str:
+    value = env.get("PIPELETTE_VOICE", "").strip()
+    if not value:
+        return default
+    # A voice is named like fr_FR-siwis-medium. Anything else, a path above
+    # all, is refused: the name ends up in a file name and on a command line.
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", value):
+        raise ConfigError("PIPELETTE_VOICE must be a voice name, such as fr_FR-siwis-medium")
+    return value
+
+
+def _within(env: Mapping[str, str], variable: str, default: int, low: int, high: int) -> int:
+    value = _count(env, variable, default)
+    if not low <= value <= high:
+        raise ConfigError(f"{variable} must be between {low} and {high}")
+    return value
 
 
 def _journal(env: Mapping[str, str], default: Path | None) -> Path | None:

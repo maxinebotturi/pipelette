@@ -11,15 +11,15 @@ Docker container.
 
 ## Status
 
-Early development. Sending SMS works; reading them and voice calls are next.
+Early development. Sending SMS and voice calls work; reading SMS is next.
 
 | Step | Content | State |
 |---|---|---|
 | 1 | Project skeleton, `GET /health`, Docker image, CI | done |
 | 2 | Configuration and per-client API tokens | done |
 | 3 | Sending SMS (python-gammu), modem state, limits, journal | done |
-| 4 | Reading received SMS | next |
-| 5 | Voice calls with text-to-speech (Piper) | planned |
+| 4 | Reading received SMS | later |
+| 5 | Voice calls with text-to-speech (Piper) | done |
 | 6 | Production setup: reverse proxy, TLS, recovery after USB drops | planned |
 
 ## API
@@ -31,8 +31,8 @@ Early development. Sending SMS works; reading them and voice calls are next.
 | `GET /modem` | Operator, network state and signal of the modem (done) |
 | `POST /sms` | Send a text message (done) |
 | `GET /sms` | Read received messages |
-| `POST /calls` | Call a number and read a text out loud |
-| `GET /calls/{id}` | Outcome of a call |
+| `POST /calls` | Call a number and read a text out loud (done) |
+| `GET /calls/{id}` | Outcome of a call (done) |
 
 Recipients are restricted to an allowlist, and each client gets its own token
 with its own rights.
@@ -123,6 +123,71 @@ answer comes once the modem has taken the message.
 One SMS holds 160 characters, or 70 as soon as one character is outside the
 basic GSM alphabet (emoji, "ê", "ç"...). Longer texts are cut into up to 4 SMS.
 
+## Voice calls
+
+```sh
+curl -H "Authorization: Bearer pip_..." -H "Content-Type: application/json" \
+     -d '{"text": "The certificate was renewed."}' http://127.0.0.1:8000/calls
+```
+
+The modem calls the default number, or `to`, and a synthetic voice reads the
+text twice. The answer comes at once, with status 202 and an `id`: the call
+itself takes up to a minute. Ask how it went with:
+
+```sh
+curl -H "Authorization: Bearer pip_..." http://127.0.0.1:8000/calls/THE_ID
+```
+
+| `status` | Meaning |
+|---|---|
+| `queued` | Waiting for its turn: calls are made one at a time |
+| `preparing` | The voice is being made |
+| `calling` | Ringing, or speaking |
+| `completed` | Picked up. `detail` tells if the call was cut before the end |
+| `no_answer` | Refused, busy, or not picked up in time |
+| `failed` | The voice or the modem was in trouble; `detail` says why |
+
+When a call ends in `no_answer` or `failed`, the text is sent by SMS instead,
+and `sms_fallback` tells whether that worked. A voicemail that picks up counts
+as picked up: the modem cannot tell the difference.
+
+The token needs the `calls` scope. Refusals at the door: 422 for an empty text
+or one longer than 400 characters, 403 for a recipient not allowed, 429 once
+the hourly limit is reached or when more than five calls are waiting, 503 when
+no voice is installed or the modem is not connected.
+
+While a call is in progress the modem does nothing else: an SMS asked at that
+moment waits for the call to end.
+
+### Setting calls up
+
+Calls need a [Piper](https://github.com/OHF-Voice/piper1-gpl) voice and two
+more ports of the modem.
+
+```sh
+# List the voices, then download one into ./voices
+docker compose run --rm voice-download
+docker compose run --rm voice-download fr_FR-siwis-medium
+```
+
+Then, in `.env`:
+
+```sh
+COMPOSE_FILE=compose.yaml:compose.modem.yaml:compose.calls.yaml
+PIPELETTE_CALL_PORT=/dev/serial/by-id/usb-...-if03-port0
+PIPELETTE_AUDIO_PORT=/dev/serial/by-id/usb-...-if04-port0
+PIPELETTE_VOICE=fr_FR-siwis-medium
+```
+
+On a SIM7600 the commands of a call go through the port ending in
+`if03-port0` and its sound through `if04-port0`. Run
+`docker compose up -d --wait` again; the service logs say whether calls are
+ready. `.env.example` lists the other settings: how many times the message is
+said, how loud, how long the phone may ring.
+
+Making the voice takes a few seconds on a Raspberry Pi 3, and Piper is loaded
+for each call only, so that its memory is free the rest of the time.
+
 ## Connecting the modem
 
 Add to `.env`, then run `docker compose up -d --wait`:
@@ -183,5 +248,6 @@ Foundation, either version 3 of the License, or (at your option) any later
 version. It comes with no warranty. See [LICENSE](LICENSE) for the full text.
 
 Pipelette uses [python-gammu](https://github.com/gammu/python-gammu)
-(GPL-2.0-or-later); voice calls will build on
-[Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0-or-later).
+(GPL-2.0-or-later) and, for voice calls,
+[Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0-or-later). Voices
+are downloaded separately and come with their own licenses.

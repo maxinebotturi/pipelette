@@ -34,6 +34,45 @@ class FakeModem:
         )
 
 
+class FakeVoice:
+    """Stands in for Piper: remembers the texts, returns a short sound."""
+
+    def __init__(self):
+        self.texts = []
+        self.unavailable = None
+        self.fail_with = None
+
+    def check(self):
+        if self.unavailable is not None:
+            raise self.unavailable
+
+    def synthesize(self, text):
+        if self.fail_with is not None:
+            raise self.fail_with
+        self.texts.append(text)
+        return b"sound of: " + text.encode("utf-8")
+
+
+class FakePhone:
+    """Stands in for the call side of the modem."""
+
+    def __init__(self):
+        self.dialled = []
+        self.unavailable = None
+        self.fail_with = None
+        self.played_to_the_end = True
+
+    def check(self):
+        if self.unavailable is not None:
+            raise self.unavailable
+
+    def dial(self, number, sound, stop):
+        self.dialled.append({"number": number, "sound": sound})
+        if self.fail_with is not None:
+            raise self.fail_with
+        return self.played_to_the_end
+
+
 @pytest.fixture
 def clients_file(tmp_path):
     """Where the clients file of this test lives. It does not exist at first."""
@@ -61,11 +100,21 @@ def modem():
 
 
 @pytest.fixture
-def app(settings, modem):
+def voice():
+    return FakeVoice()
+
+
+@pytest.fixture
+def phone():
+    return FakePhone()
+
+
+@pytest.fixture
+def app(settings, modem, voice, phone):
     # Imported here so that the tests of plain modules run without FastAPI.
     from pipelette.app import create_app
 
-    return create_app(settings, modem)
+    return create_app(settings, modem, voice, phone)
 
 
 @pytest.fixture

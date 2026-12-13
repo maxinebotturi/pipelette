@@ -4,6 +4,7 @@
 .venv
 config
 logs
+voices
 tests
 **/__pycache__
 *.egg-info

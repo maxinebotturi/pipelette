@@ -1,0 +1,11 @@
+# Gives the two modem ports used by voice calls to the service. Used together
+# with compose.yaml and compose.modem.yaml: set
+#   COMPOSE_FILE=compose.yaml:compose.modem.yaml:compose.calls.yaml
+# in .env, along with the two ports below (see .env.example).
+services:
+  pipelette:
+    devices:
+      # Commands of a call: dial, hang up.
+      - "${PIPELETTE_CALL_PORT:?set PIPELETTE_CALL_PORT in .env}:/dev/modem-at"
+      # Sound of a call.
+      - "${PIPELETTE_AUDIO_PORT:?set PIPELETTE_AUDIO_PORT in .env}:/dev/modem-audio"
