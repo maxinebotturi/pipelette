@@ -56,6 +56,15 @@ def _parts(units: int, single: int, each: int) -> int:
     return -(-units // each)
 
 
+def shorten(text: str) -> str:
+    """Cut `text` so that it fits in MAX_PARTS SMS, marking the cut with "..."."""
+    if plan(text).parts <= MAX_PARTS:
+        return text
+    while text and plan(text + "...").parts > MAX_PARTS:
+        text = text[:-1]
+    return text.rstrip() + "..."
+
+
 def mask(number: str) -> str:
     """Hide a phone number except its last two digits, for logs and answers."""
     return "…" + number[-2:]

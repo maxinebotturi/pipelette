@@ -34,10 +34,14 @@ jobs:
           mkdir logs
           sudo chown 10001:10001 logs
 
-      - name: The modem compose file is valid
+      - name: The modem and calls compose files are valid
         run: |
           PIPELETTE_SMS_PORT=/dev/null \
             docker compose -f compose.yaml -f compose.modem.yaml config --quiet
+          PIPELETTE_SMS_PORT=/dev/null PIPELETTE_CALL_PORT=/dev/null \
+          PIPELETTE_AUDIO_PORT=/dev/null \
+            docker compose -f compose.yaml -f compose.modem.yaml -f compose.calls.yaml \
+            config --quiet
 
       - name: Build and start with the compose file
         run: docker compose up -d --build --wait
@@ -50,7 +54,7 @@ jobs:
 
       - name: A token made by the admin command works, then stops once revoked
         run: |
-          output=$(docker compose run --rm -T admin token new ci --scope sms:send)
+          output=$(docker compose run --rm -T admin token new ci --scope sms:send --scope calls)
           token=$(printf '%s\n' "$output" | grep -oE 'pip_[A-Za-z0-9_-]+' | head -n 1)
           echo "::add-mask::$token"
 
@@ -68,6 +72,43 @@ jobs:
             http://127.0.0.1:8000/modem)" = 503
           sudo cat logs/pipelette.log
           sudo grep -q 'sms client=ci result=failed to=…00' logs/pipelette.log
+
+          # No voice installed yet: a call is refused at once, with the reason.
+          code=$(curl -s -o /tmp/call.json -w '%{http_code}' -H "$auth" \
+            -H 'Content-Type: application/json' -d '{"text": "CI test"}' \
+            http://127.0.0.1:8000/calls)
+          cat /tmp/call.json; echo
+          test "$code" = 503
+          grep -q "is not installed" /tmp/call.json
+
+          # Download the voice with the compose service, as a user would.
+          docker compose run --rm -T voice-download fr_FR-siwis-medium
+          ls -l voices
+
+          # Piper really speaks, inside the running service: read-only
+          # container, unprivileged account.
+          docker compose exec -T pipelette python - <<'PY'
+          from pathlib import Path
+
+          from pipelette.audio import RATE
+          from pipelette.voice import PiperVoice
+
+          voice = PiperVoice("fr_FR-siwis-medium", Path("/voices"))
+          voice.check()
+          sound = voice.synthesize("Bonjour, ici Pipelette. Le certificat a été renouvelé.")
+          seconds = len(sound) / 2 / RATE
+          print(f"voice ok: {seconds:.1f} s of sound for the modem")
+          assert 4 < seconds < 40, seconds
+          assert any(sound[RATE * 2 :]), "the voice is silent"
+          PY
+
+          # With the voice but without a modem: refused because of the modem.
+          code=$(curl -s -o /tmp/call.json -w '%{http_code}' -H "$auth" \
+            -H 'Content-Type: application/json' -d '{"text": "CI test"}' \
+            http://127.0.0.1:8000/calls)
+          cat /tmp/call.json; echo
+          test "$code" = 503
+          grep -q "modem ports for calls are not connected" /tmp/call.json
 
           docker compose run --rm -T admin token list
           docker compose run --rm -T admin token revoke ci
@@ -96,7 +137,9 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Build the arm64 image
         run: docker buildx build --platform linux/arm64 --load -t pipelette:arm64 .
-      - name: Gammu and Pipelette load on arm64
+      - name: Gammu, Piper and Pipelette are installed for arm64
         run: |
           docker run --rm --platform linux/arm64 --entrypoint python pipelette:arm64 \
             -c "import gammu, pipelette.app; print('arm64 ok', pipelette.__version__)"
+          docker run --rm --platform linux/arm64 --entrypoint pip pipelette:arm64 \
+            show piper-tts onnxruntime | grep -E '^(Name|Version)'

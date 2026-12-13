@@ -145,3 +145,65 @@ def test_modem_and_journal_can_be_set():
 @pytest.mark.parametrize("value", ["none", "None", "off", "false"])
 def test_journal_file_can_be_turned_off(value):
     assert Settings.from_env({"PIPELETTE_JOURNAL_FILE": value}).journal_file is None
+
+
+def test_call_defaults():
+    settings = Settings.from_env({})
+
+    assert settings.call_command_device == "/dev/modem-at"
+    assert settings.call_audio_device == "/dev/modem-audio"
+    assert settings.voice == "fr_FR-siwis-medium"
+    assert settings.voices_dir == Path("/voices")
+    assert settings.call_repeat == 2
+    assert settings.call_volume == 45
+    assert settings.call_ring_seconds == 30
+    assert settings.call_sms_fallback is True
+
+
+def test_call_settings_can_be_set():
+    settings = Settings.from_env(
+        {
+            "PIPELETTE_CALL_COMMAND_DEVICE": "/dev/ttyUSB3",
+            "PIPELETTE_CALL_AUDIO_DEVICE": "/dev/ttyUSB4",
+            "PIPELETTE_VOICE": "en_US-lessac-medium",
+            "PIPELETTE_VOICES_DIR": "/somewhere/voices",
+            "PIPELETTE_CALL_REPEAT": "1",
+            "PIPELETTE_CALL_VOLUME": "80",
+            "PIPELETTE_CALL_RING_SECONDS": "45",
+            "PIPELETTE_CALL_SMS_FALLBACK": "false",
+        }
+    )
+
+    assert settings.call_command_device == "/dev/ttyUSB3"
+    assert settings.call_audio_device == "/dev/ttyUSB4"
+    assert settings.voice == "en_US-lessac-medium"
+    assert settings.voices_dir == Path("/somewhere/voices")
+    assert settings.call_repeat == 1
+    assert settings.call_volume == 80
+    assert settings.call_ring_seconds == 45
+    assert settings.call_sms_fallback is False
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("PIPELETTE_CALL_REPEAT", "0"),
+        ("PIPELETTE_CALL_REPEAT", "6"),
+        ("PIPELETTE_CALL_VOLUME", "0"),
+        ("PIPELETTE_CALL_VOLUME", "101"),
+        ("PIPELETTE_CALL_RING_SECONDS", "4"),
+        ("PIPELETTE_CALL_RING_SECONDS", "121"),
+        ("PIPELETTE_CALL_RING_SECONDS", "soon"),
+    ],
+)
+def test_call_settings_out_of_range_are_refused(variable, value):
+    with pytest.raises(ConfigError, match=variable):
+        Settings.from_env({variable: value})
+
+
+@pytest.mark.parametrize(
+    "value", ["../../etc/passwd", "/voices/x", "voice name", "-m", "voix;rm", "a" * 65]
+)
+def test_voice_must_be_a_plain_name(value):
+    with pytest.raises(ConfigError, match="PIPELETTE_VOICE"):
+        Settings.from_env({"PIPELETTE_VOICE": value})

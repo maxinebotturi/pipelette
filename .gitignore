@@ -2,6 +2,7 @@
 .env
 config/
 logs/
+voices/
 
 # Python
 __pycache__/

@@ -20,6 +20,10 @@ dependencies = [
 pipelette = "pipelette.cli:main"
 
 [project.optional-dependencies]
+# The synthetic voice of the calls. Kept apart: it is large, and SMS work without it.
+voice = [
+    "piper-tts>=1.4",
+]
 dev = [
     "httpx2",
     "pytest>=8",
@@ -41,3 +45,7 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+# tests/conftest.py also holds the fakes that some tests import by name.
+known-first-party = ["conftest"]

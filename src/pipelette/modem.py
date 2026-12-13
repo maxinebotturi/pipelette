@@ -56,12 +56,14 @@ class GammuModem:
         connection: str = "at",
         model: str = "",
         wait: float = 30.0,
+        lock: threading.Lock | None = None,
     ) -> None:
         self.device = device
         self.connection = connection
         self.model = model
         self.wait = wait
-        self._lock = threading.Lock()
+        #: Shared with the calls, so that an SMS waits for a call to end.
+        self._lock = lock or threading.Lock()
 
     def send_sms(self, number: str, text: str, unicode: bool) -> int:
         """Send `text` to `number` and return the number of SMS it took."""
