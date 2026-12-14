@@ -48,11 +48,13 @@ class Settings:
     #: The Piper voice that speaks, and the folder holding its files.
     voice: str = "fr_FR-siwis-medium"
     voices_dir: Path = Path("/voices")
-    #: How many times the message is said, how loud (1 to 100), and how long
-    #: the phone may ring before giving up.
+    #: How many times the message is said, and how loud (1 to 100).
     call_repeat: int = 2
     call_volume: int = 45
-    call_ring_seconds: int = 30
+    #: How long a call may go unanswered before giving up, counted from the
+    #: moment the modem dials. Short on purpose: a voicemail that picks up
+    #: first counts as picked up, and then no SMS is sent instead.
+    call_ring_seconds: int = 15
     #: Send the text by SMS when a call does not go through.
     call_sms_fallback: bool = True
 

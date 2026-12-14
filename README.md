@@ -148,8 +148,8 @@ curl -H "Authorization: Bearer pip_..." http://127.0.0.1:8000/calls/THE_ID
 | `failed` | The voice or the modem was in trouble; `detail` says why |
 
 When a call ends in `no_answer` or `failed`, the text is sent by SMS instead,
-and `sms_fallback` tells whether that worked. A voicemail that picks up counts
-as picked up: the modem cannot tell the difference.
+and `sms_fallback` tells whether that worked. A voicemail changes this: see
+"Voicemail and ring time" below.
 
 The token needs the `calls` scope. Refusals at the door: 422 for an empty text
 or one longer than 400 characters, 403 for a recipient not allowed, 429 once
@@ -158,6 +158,24 @@ no voice is installed or the modem is not connected.
 
 While a call is in progress the modem does nothing else: an SMS asked at that
 moment waits for the call to end.
+
+### Voicemail and ring time
+
+A voicemail that picks up counts as picked up: the modem cannot tell the
+difference. The voice then talks over the greeting, the call ends as
+`completed`, and no SMS is sent.
+
+So Pipelette has to give up before the voicemail of the person called picks
+up, which operators usually set between 15 and 30 seconds of ringing. This is
+why a call is given up after 15 seconds by default
+(`PIPELETTE_CALL_RING_SECONDS`). The count starts when the modem dials, a few
+seconds before the phone rings: about ten seconds are left to pick up.
+
+- To leave more time, first lengthen the voicemail delay of the phone called
+  (many operators allow up to 30 seconds), then raise the setting, keeping it
+  a few seconds below that delay.
+- A declined call usually goes to the voicemail at once: it ends as
+  `completed`, without SMS.
 
 ### Setting calls up
 

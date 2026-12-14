@@ -123,7 +123,7 @@ class _CommandPort:
 
 
 class Dialer:
-    def __init__(self, command_device: str, audio_device: str, ring_seconds: int = 30) -> None:
+    def __init__(self, command_device: str, audio_device: str, ring_seconds: int = 15) -> None:
         self.command_device = command_device
         self.audio_device = audio_device
         self.ring_seconds = ring_seconds
