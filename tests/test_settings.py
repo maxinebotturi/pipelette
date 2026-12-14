@@ -156,7 +156,8 @@ def test_call_defaults():
     assert settings.voices_dir == Path("/voices")
     assert settings.call_repeat == 2
     assert settings.call_volume == 45
-    assert settings.call_ring_seconds == 30
+    # Short on purpose: longer, a voicemail picks up first and no SMS is sent.
+    assert settings.call_ring_seconds == 15
     assert settings.call_sms_fallback is True
 
 
