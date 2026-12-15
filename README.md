@@ -217,8 +217,29 @@ PIPELETTE_SMS_PORT=/dev/serial/by-id/usb-...-if02-port0
 
 `ls -l /dev/serial/by-id/` lists the ports; on a SIM7600 the SMS port ends in
 `if02-port0`. Only one program can use it at a time. `GET /modem` tells whether
-Pipelette reaches the modem. If the modem is unplugged and plugged back, restart
-the container so that it gets the port again.
+Pipelette reaches the modem.
+
+### The SIM card must not ask for a PIN
+
+A SIM card protected by a PIN locks itself again each time the modem loses
+power, and then nothing goes out until somebody types the code. Pipelette does
+not enter it: remove the PIN from the card, once.
+
+The simplest way is a phone: put the card in, and turn the SIM lock off in its
+settings. It can also be done through the modem, with a serial terminal such
+as `minicom -D /dev/ttyUSB2 -b 115200`, where `1234` stands for the current
+PIN:
+
+```
+AT+CPIN?                 +CPIN: READY     if it says SIM PIN, enter it first: AT+CPIN="1234"
+AT+CLCK="SC",0,"1234"    OK               the card stops asking for its PIN
+AT+CLCK="SC",2           +CLCK: 0         checks it: 0 means no PIN
+```
+
+Three wrong codes block the card until its PUK is entered; on a SIM7600,
+`AT+SPIC` tells how many tries are left. Without a PIN, whoever takes the card
+can use it in another device: your operator may let you block premium-rate and
+international calls to limit what that could cost.
 
 ## Journal
 
@@ -246,6 +267,31 @@ path of your installation:
 ```
 
 The service notices the new file by itself; no restart is needed.
+
+## Troubleshooting
+
+**Nothing goes out any more, after a power cut or after the modem lost power.**
+The SIM card probably waits for its PIN again. Pipelette says so: "The SIM card
+is locked…" is the answer to `POST /sms`, the `detail` of a call, and a line
+of the logs. See "The SIM card must not ask for a PIN" above.
+
+**The service is not running after a reboot.** `docker compose ps -a` shows the
+container stopped, and `docker compose up -d` brings it back. Docker hands the
+modem ports to the container when it starts: if the modem has not appeared yet
+at that moment, the container does not start, and Docker does not try again.
+It can happen when the host boots faster than the modem.
+
+**The modem was unplugged and plugged back.** Most of the time there is nothing
+to do: Pipelette opens the ports for each message, and finds them again. If
+errors go on, the ports may have come back under other numbers:
+`docker compose restart` gives them to the container again.
+
+**`POST /calls` answers "The modem ports for calls are not connected."** Check
+that `COMPOSE_FILE` in `.env` lists the three files, `compose.calls.yaml`
+included. When a setting appears twice in `.env`, the last line wins.
+
+**An unanswered call ends as `completed`, and no SMS comes.** A voicemail
+picked up: see "Voicemail and ring time".
 
 ## Development
 

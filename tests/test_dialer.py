@@ -7,6 +7,7 @@ import pytest
 
 from pipelette.audio import FRAME_BYTES, RATE
 from pipelette.dialer import CallError, Dialer, NoAnswer
+from pipelette.modem import SIM_LOCKED
 
 NUMBER = "+33639980000"
 
@@ -26,6 +27,8 @@ class FakeModem:
         self.commands = []
         self.audio = bytearray()
         self.mode = "answers"
+        #: What the SIM card says of itself: READY, or the code it waits for.
+        self.sim = "READY"
         self.sound_format = "0"
         self.refuses_16khz = False
         self.slow_to_hang_up = 0.0
@@ -77,6 +80,9 @@ class FakeModem:
         if command.startswith("ATD"):
             if self.in_call:
                 self.overlap = True
+            if self.sim != "READY" or self.mode == "errors":
+                self.say("ERROR")
+                return
             if self.mode == "refuses":
                 self.say("NO CARRIER")
                 return
@@ -88,6 +94,8 @@ class FakeModem:
                 self.later(0.3, "VOICE CALL: BEGIN")
                 if self.mode == "hangs up":
                     self.later(0.8, "VOICE CALL: END: 000005")
+        elif command == "AT+CPIN?":
+            self.say(f"+CPIN: {self.sim}\r\n\r\nOK")
         elif command == "AT+CPCMREG=1":
             self.say("OK")
         elif command.startswith("AT+CPCMFRM="):
@@ -249,6 +257,39 @@ def test_refused_call(modem, dialer):
         dialer.dial(NUMBER, sound(0.5), threading.Event())
 
     assert not modem.audio
+
+
+def test_modem_that_answers_error_with_a_ready_sim_card(modem, dialer):
+    modem.mode = "errors"
+
+    with pytest.raises(NoAnswer, match=r"refused \(ERROR\)"):
+        dialer.dial(NUMBER, sound(0.5), threading.Event())
+
+    assert "AT+CPIN?" in modem.commands
+
+
+def test_locked_sim_card_is_named_instead_of_a_refused_call(modem, dialer):
+    # Seen on a real modem after a power cut: the SIM card waits for its PIN,
+    # and the modem answers a bare ERROR to the dialling command.
+    modem.sim = "SIM PIN"
+
+    with pytest.raises(CallError) as caught:
+        dialer.dial(NUMBER, sound(0.5), threading.Event())
+    settle()
+
+    # A trouble of the modem, not somebody who did not pick up.
+    assert type(caught.value) is CallError
+    assert str(caught.value) == SIM_LOCKED
+    assert "AT+CPIN?" in modem.commands
+    assert "AT+CHUP" in modem.commands
+    assert not modem.audio
+
+
+def test_sim_card_blocked_after_wrong_codes_is_named_too(modem, dialer):
+    modem.sim = "SIM PUK"
+
+    with pytest.raises(CallError, match="locked and waits for its code"):
+        dialer.dial(NUMBER, sound(0.5), threading.Event())
 
 
 def test_busy_line(modem, dialer):
