@@ -11,14 +11,15 @@ Docker container.
 
 ## Status
 
-Early development. Sending SMS and voice calls work; reading SMS is next.
+Early development. Sending SMS and voice calls work. Reading received SMS is
+not part of version 1.
 
 | Step | Content | State |
 |---|---|---|
 | 1 | Project skeleton, `GET /health`, Docker image, CI | done |
 | 2 | Configuration and per-client API tokens | done |
 | 3 | Sending SMS (python-gammu), modem state, limits, journal | done |
-| 4 | Reading received SMS | later |
+| 4 | Reading received SMS | after version 1 |
 | 5 | Voice calls with text-to-speech (Piper) | done |
 | 6 | Production setup: reverse proxy, TLS, recovery after USB drops | planned |
 
@@ -26,11 +27,10 @@ Early development. Sending SMS and voice calls work; reading SMS is next.
 
 | Route | Purpose |
 |---|---|
-| `GET /health` | Service and modem state (done, modem state to come) |
+| `GET /health` | Tell whether the service is running (done) |
 | `GET /whoami` | Check a token: its client, scopes and limits (done) |
 | `GET /modem` | Operator, network state and signal of the modem (done) |
 | `POST /sms` | Send a text message (done) |
-| `GET /sms` | Read received messages |
 | `POST /calls` | Call a number and read a text out loud (done) |
 | `GET /calls/{id}` | Outcome of a call (done) |
 
@@ -82,7 +82,7 @@ docker compose run --rm admin token revoke backup-nas
 | Scope | Allows |
 |---|---|
 | `sms:send` | Sending text messages |
-| `sms:read` | Reading received messages |
+| `sms:read` | Reserved for reading received messages, which does not exist yet |
 | `calls` | Placing voice calls |
 
 Repeat `--scope` to grant several. `--sms-per-hour` and `--calls-per-hour` give
