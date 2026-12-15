@@ -1,8 +1,10 @@
+import sys
 import threading
+import types
 
 import pytest
 
-from pipelette.modem import GammuModem, ModemBusy, ModemError
+from pipelette.modem import SIM_LOCKED, GammuModem, ModemBusy, ModemError
 from pipelette.sms import MAX_PARTS, plan
 
 # --- without Gammu --------------------------------------------------------
@@ -43,6 +45,92 @@ def test_modem_already_in_use_gives_up_after_the_wait(tmp_path):
         thread.join()
 
 
+# --- with a stand-in for Gammu: failures its simulated phone cannot play --
+
+
+def failing_gammu(monkeypatch, failure, security):
+    """Put in place of Gammu a modem that fails to send.
+
+    `failure` is the name of the Gammu error, `security` what the modem says
+    when asked whether the SIM card waits for a code.
+    """
+    module = types.ModuleType("gammu")
+
+    class GSMError(Exception):
+        pass
+
+    class StateMachine:
+        closed = False
+
+        def SetConfig(self, position, config):
+            pass
+
+        def Init(self):
+            pass
+
+        def Terminate(self):
+            StateMachine.closed = True
+
+        def SendSMS(self, part):
+            raise type(failure, (GSMError,), {})("simulated")
+
+        def GetSecurityStatus(self):
+            if security == "cannot say":
+                raise type("ERR_NOTSUPPORTED", (GSMError,), {})("simulated")
+            return security
+
+    module.GSMError = GSMError
+    module.StateMachine = StateMachine
+    module.EncodeSMS = lambda message: [{}]
+    monkeypatch.setitem(sys.modules, "gammu", module)
+    return StateMachine
+
+
+def test_locked_sim_card_is_named_instead_of_the_error_it_causes(tmp_path, monkeypatch):
+    # Seen on a real modem after a power cut: the SIM card waits for its PIN,
+    # and Gammu only reports that it finds no message centre number.
+    phone = failing_gammu(monkeypatch, "ERR_EMPTYSMSC", "PIN")
+    modem = GammuModem(str(tmp_path))
+
+    with pytest.raises(ModemError) as caught:
+        modem.send_sms("+33639980000", "hello", False)
+
+    assert str(caught.value) == SIM_LOCKED
+    assert phone.closed is True
+    assert modem._lock.acquire(timeout=1)
+    modem._lock.release()
+
+
+def test_same_error_with_an_unlocked_sim_card_keeps_its_own_message(tmp_path, monkeypatch):
+    failing_gammu(monkeypatch, "ERR_EMPTYSMSC", None)
+
+    with pytest.raises(ModemError, match="no message centre number"):
+        GammuModem(str(tmp_path)).send_sms("+33639980000", "hello", False)
+
+
+def test_modem_that_cannot_tell_the_sim_state_keeps_the_error(tmp_path, monkeypatch):
+    failing_gammu(monkeypatch, "ERR_EMPTYSMSC", "cannot say")
+
+    with pytest.raises(ModemError, match="no message centre number"):
+        GammuModem(str(tmp_path)).send_sms("+33639980000", "hello", False)
+
+
+def test_security_error_of_gammu_names_the_locked_sim_card(tmp_path, monkeypatch):
+    failing_gammu(monkeypatch, "ERR_SECURITYERROR", None)
+
+    with pytest.raises(ModemError) as caught:
+        GammuModem(str(tmp_path)).send_sms("+33639980000", "hello", False)
+
+    assert str(caught.value) == SIM_LOCKED
+
+
+def test_unknown_error_is_reported_by_its_name(tmp_path, monkeypatch):
+    failing_gammu(monkeypatch, "ERR_SOMETHINGELSE", None)
+
+    with pytest.raises(ModemError, match=r"reported an error \(ERR_SOMETHINGELSE\)"):
+        GammuModem(str(tmp_path)).send_sms("+33639980000", "hello", False)
+
+
 # --- with Gammu and its simulated phone ----------------------------------
 
 
@@ -53,6 +141,14 @@ def dummy(tmp_path):
     folder = tmp_path / "gammu-dummy"
     folder.mkdir()
     return GammuModem(str(folder), connection="none", model="dummy")
+
+
+def test_gammu_can_be_asked_whether_the_sim_card_is_locked():
+    # The question is only asked once something failed, which the simulated
+    # phone cannot play: at least check that Gammu knows it under this name.
+    gammu = pytest.importorskip("gammu")
+
+    assert callable(getattr(gammu.StateMachine, "GetSecurityStatus", None))
 
 
 def test_simulated_phone_reports_its_state(dummy):

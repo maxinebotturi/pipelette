@@ -23,6 +23,7 @@ import threading
 import time
 
 from .audio import FRAME_BYTES, FRAME_SECONDS
+from .modem import SIM_LOCKED
 
 
 class CallError(Exception):
@@ -161,6 +162,9 @@ class Dialer:
             dialled = True
             answer = commands.wait_for(("OK", "ERROR", "NO CARRIER", "BUSY"), 15)
             if answer != "OK":
+                # A locked SIM card makes the modem refuse without saying why.
+                if _sim_locked(commands):
+                    raise CallError(SIM_LOCKED)
                 raise NoAnswer(f"The call was refused ({answer or 'no answer from the modem'}).")
 
             answer = commands.wait_for(
@@ -199,6 +203,13 @@ class Dialer:
                     commands.ask("AT+CPCMREG=0", 3)
             os.close(audio)
             commands.close()
+
+
+def _sim_locked(commands: _CommandPort) -> bool:
+    """Ask the modem whether the SIM card waits for a code. False when it cannot say."""
+    _, text = commands.ask("AT+CPIN?")
+    state = re.search(r"\+CPIN:\s*([^\r\n]+)", text or "")
+    return bool(state) and state.group(1).strip() != "READY"
 
 
 def _set_16khz(commands: _CommandPort) -> None:

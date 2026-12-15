@@ -18,6 +18,14 @@ from .sms import MAX_PARTS
 
 log = logging.getLogger("pipelette")
 
+#: A SIM card that waits for its PIN code lets nothing through, and the modem
+#: then fails in ways that do not name the cause. Said the same way for SMS
+#: and for calls.
+SIM_LOCKED = (
+    "The SIM card is locked and waits for its code. Pipelette does not enter it: "
+    "unlock the card and remove its PIN (see the README)."
+)
+
 #: What to tell the caller for the Gammu errors seen most often.
 _MESSAGES = {
     "ERR_DEVICENOTEXIST": "The modem is not connected.",
@@ -27,7 +35,7 @@ _MESSAGES = {
     "ERR_DEVICEREADERROR": "Reading from the modem failed: it may have been unplugged.",
     "ERR_TIMEOUT": "The modem does not answer.",
     "ERR_NOSIM": "The modem finds no SIM card.",
-    "ERR_SECURITYERROR": "The SIM card asks for a PIN code.",
+    "ERR_SECURITYERROR": SIM_LOCKED,
     "ERR_EMPTYSMSC": "The SIM card holds no message centre number.",
 }
 
@@ -118,19 +126,33 @@ class GammuModem:
             config = {"Device": self.device, "Connection": self.connection}
             if self.model:
                 config["Model"] = self.model
+            locked = False
             try:
                 phone.SetConfig(0, config)
                 phone.Init()
                 try:
                     yield gammu, phone
+                except gammu.GSMError:
+                    # Asked only once something failed, and before closing: a
+                    # locked SIM card is the real reason behind other errors.
+                    locked = _sim_locked(gammu, phone)
+                    raise
                 finally:
                     with contextlib.suppress(gammu.GSMError):
                         phone.Terminate()
             except gammu.GSMError as error:
                 log.error("Gammu error: %s %s", type(error).__name__, error)
-                raise ModemError(_explain(error)) from error
+                raise ModemError(SIM_LOCKED if locked else _explain(error)) from error
         finally:
             self._lock.release()
+
+
+def _sim_locked(gammu, phone) -> bool:
+    """Tell whether the SIM card waits for a code. False when the modem cannot say."""
+    try:
+        return bool(phone.GetSecurityStatus())
+    except gammu.GSMError:
+        return False
 
 
 def _explain(error: Exception) -> str:
