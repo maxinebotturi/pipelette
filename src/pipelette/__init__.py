@@ -1,4 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Pipelette: SMS and voice calls for a SIM7600 modem, behind one REST API."""
 
-__version__ = "0.4.2"
+__version__ = "1.0.0"

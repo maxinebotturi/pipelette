@@ -11,28 +11,22 @@ Docker container.
 
 ## Status
 
-Early development. Sending SMS and voice calls work. Reading received SMS is
-not part of version 1.
+Version 1. Sending SMS and placing voice calls are stable: within version 1
+the API and the settings only grow, so what works with 1.0 keeps working with
+every 1.x. [CHANGELOG.md](CHANGELOG.md) tells what each version brings.
 
-| Step | Content | State |
-|---|---|---|
-| 1 | Project skeleton, `GET /health`, Docker image, CI | done |
-| 2 | Configuration and per-client API tokens | done |
-| 3 | Sending SMS (python-gammu), modem state, limits, journal | done |
-| 4 | Reading received SMS | after version 1 |
-| 5 | Voice calls with text-to-speech (Piper) | done |
-| 6 | Production setup: reverse proxy, TLS, recovery after USB drops | planned |
+Reading received SMS is not part of version 1.
 
 ## API
 
 | Route | Purpose |
 |---|---|
-| `GET /health` | Tell whether the service is running (done) |
-| `GET /whoami` | Check a token: its client, scopes and limits (done) |
-| `GET /modem` | Operator, network state and signal of the modem (done) |
-| `POST /sms` | Send a text message (done) |
-| `POST /calls` | Call a number and read a text out loud (done) |
-| `GET /calls/{id}` | Outcome of a call (done) |
+| `GET /health` | Tell whether the service is running |
+| `GET /whoami` | Check a token: its client, scopes and limits |
+| `GET /modem` | Operator, network state and signal of the modem |
+| `POST /sms` | Send a text message |
+| `POST /calls` | Call a number and read a text out loud |
+| `GET /calls/{id}` | Outcome of a call |
 
 Recipients are restricted to an allowlist, and each client gets its own token
 with its own rights.
