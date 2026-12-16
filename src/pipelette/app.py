@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The HTTP API.
 
-Health, token checking, modem state, sending SMS and voice calls exist so
-far. Reading SMS arrives in a later step.
+Health, token checking, modem state, sending SMS and voice calls. Reading
+received SMS is not part of version 1.
 """
 
 import contextlib
