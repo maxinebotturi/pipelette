@@ -37,24 +37,109 @@ not part of version 1.
 Recipients are restricted to an allowlist, and each client gets its own token
 with its own rights.
 
-## Run it
+## What you need
+
+- A Raspberry Pi or a PC running a 64-bit Linux, with Docker and its Compose
+  plugin, version 2.24 or later (`docker compose version`). The image exists
+  for arm64 and amd64.
+- A SIMCom SIM7600G-H plugged in by USB, with its antenna.
+- A SIM card that does not ask for a PIN (see
+  [why and how](#the-sim-card-must-not-ask-for-a-pin)), on a plan that covers
+  the SMS and the calls you will send.
+
+## Install
+
+### 1. Get the files
 
 ```sh
 git clone https://github.com/maxinebotturi/pipelette
 cd pipelette
-docker compose up -d --build --wait
+```
+
+This folder holds the Compose files, and will hold your settings, your tokens
+and the journal. The program itself is an image that Docker downloads at the
+first start.
+
+### 2. Write the settings
+
+```sh
+cp .env.example .env
+chmod 600 .env
+sudo install -d -o 10001 -g 10001 logs
+```
+
+In `.env`, name the numbers Pipelette may reach, in international format:
+
+```sh
+PIPELETTE_ALLOWED_NUMBERS=+33639980000
+```
+
+Nothing can be sent to any other number, whatever the token. The last command
+above makes the folder of the journal and gives it to the account of the
+service, number 10001.
+
+### 3. Connect the modem
+
+Plug the modem in, and list its ports:
+
+```sh
+ls -l /dev/serial/by-id/
+```
+
+On a SIM7600 the SMS port is the one ending in `if02-port0`. Give it to
+Pipelette in `.env`:
+
+```sh
+COMPOSE_FILE=compose.yaml:compose.modem.yaml
+PIPELETTE_SMS_PORT=/dev/serial/by-id/usb-...-if02-port0
+```
+
+Only one program can use the port at a time: stop anything else that talks to
+the modem, such as ModemManager or another SMS tool. To look around without a
+modem, skip this step: everything starts, and sending answers with an error.
+
+### 4. Start
+
+```sh
+docker compose up -d --wait
 curl http://127.0.0.1:8000/health
 ```
 
 `--wait` returns once the service is ready to answer, which takes a few seconds
-on a Raspberry Pi. The interactive documentation is served at `/docs`. The API
-only listens on the host itself by default.
+on a Raspberry Pi. The interactive documentation is served at `/docs`.
+
+### 5. Create a token
+
+```sh
+docker compose run --rm admin token new my-server --scope sms:send --scope calls
+```
+
+The token is printed once and never stored. Check it, then check that
+Pipelette reaches the modem:
+
+```sh
+curl -H "Authorization: Bearer pip_..." http://127.0.0.1:8000/whoami
+curl -H "Authorization: Bearer pip_..." http://127.0.0.1:8000/modem
+```
+
+### 6. Send a first SMS
+
+```sh
+curl -H "Authorization: Bearer pip_..." -H "Content-Type: application/json" \
+     -d '{"text": "Hello from Pipelette."}' http://127.0.0.1:8000/sms
+```
+
+The message goes to the first allowed number. From here:
+
+- voice calls need a voice and two more ports of the modem: see
+  [Setting calls up](#setting-calls-up);
+- only the host itself can talk to Pipelette so far: see
+  [Reaching it from your other machines](#reaching-it-from-your-other-machines).
 
 ## Settings
 
-Settings are environment variables, read from a `.env` file next to
-`compose.yaml`. Copy `.env.example` to `.env` and adjust it, then run
-`docker compose up -d --wait` again.
+Settings are environment variables, read from the `.env` file next to
+`compose.yaml`. After a change, run `docker compose up -d --wait` again.
 
 | Variable | Purpose | Default |
 |---|---|---|
@@ -65,7 +150,8 @@ Settings are environment variables, read from a `.env` file next to
 | `PIPELETTE_CALLS_PER_HOUR` | Hourly call limit of a client without its own | `5` |
 | `PIPELETTE_DOCS` | Serve `/docs` | `true` |
 
-The service refuses to start on an invalid value and names the variable.
+`.env.example` lists them all, with those of the modem and of the calls. The
+service refuses to start on an invalid value and names the variable.
 
 ## Tokens
 
@@ -206,20 +292,7 @@ said, how loud, how long the phone may ring.
 Making the voice takes a few seconds on a Raspberry Pi 3, and Piper is loaded
 for each call only, so that its memory is free the rest of the time.
 
-## Connecting the modem
-
-Add to `.env`, then run `docker compose up -d --wait`:
-
-```sh
-COMPOSE_FILE=compose.yaml:compose.modem.yaml
-PIPELETTE_SMS_PORT=/dev/serial/by-id/usb-...-if02-port0
-```
-
-`ls -l /dev/serial/by-id/` lists the ports; on a SIM7600 the SMS port ends in
-`if02-port0`. Only one program can use it at a time. `GET /modem` tells whether
-Pipelette reaches the modem.
-
-### The SIM card must not ask for a PIN
+## The SIM card must not ask for a PIN
 
 A SIM card protected by a PIN locks itself again each time the modem loses
 power, and then nothing goes out until somebody types the code. Pipelette does
@@ -246,13 +319,13 @@ international calls to limit what that could cost.
 Each message asked leaves one line in `logs/pipelette.log`, sent or not: time,
 client, last two digits of the number, length. Never the text.
 
-```sh
-sudo install -d -o 10001 -g 10001 logs
-```
+The `logs` folder must belong to the account of the service, number 10001:
+this is what `sudo install -d -o 10001 -g 10001 logs` does during the
+installation. Otherwise the lines only go to the output of the container
+(`docker compose logs`).
 
-The folder must belong to the account of the service, number 10001. To rotate
-the file with logrotate, save this as `/etc/logrotate.d/pipelette` with the
-path of your installation:
+To rotate the file with logrotate, save this as `/etc/logrotate.d/pipelette`
+with the path of your installation:
 
 ```
 /opt/pipelette/logs/pipelette.log {
@@ -267,6 +340,52 @@ path of your installation:
 ```
 
 The service notices the new file by itself; no restart is needed.
+
+## Updating
+
+```sh
+docker compose pull
+docker compose up -d --wait
+```
+
+`compose.yaml` asks for the image named `1`, which follows every 1.x version.
+Within version 1 the API and the settings only grow: an update does not ask
+you to change your settings, your scripts or your Compose files. `GET /health`
+tells which version is running.
+
+The image is also published under exact names, such as `1.0.0`. To stay on one
+version, write it in place of `1` on the `x-image` line of `compose.yaml`.
+
+## Reaching it from your other machines
+
+By default only the host itself can talk to Pipelette. There are two ways to
+open it.
+
+**Directly, in plain HTTP.** Set `PIPELETTE_BIND=0.0.0.0` in `.env` and run
+`docker compose up -d --wait` again: the API answers on port 8000 of the host.
+Tokens and messages then cross the network in clear, so keep this for a
+network you trust, and never forward the port from the Internet.
+
+**Through a reverse proxy, in HTTPS.** This is optional and not part of
+Pipelette: any reverse proxy will do, and getting the certificate is up to
+you. Leave `PIPELETTE_BIND` alone, so that only the proxy reaches the API, and
+let the proxy answer in HTTPS on the same host. For nginx, with a certificate
+you already have:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name sms.example.org;
+
+    ssl_certificate     /etc/ssl/sms.example.org/fullchain.pem;
+    ssl_certificate_key /etc/ssl/sms.example.org/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+    }
+}
+```
 
 ## Troubleshooting
 
@@ -301,6 +420,9 @@ pip install -e ".[dev]"
 ruff check .
 pytest
 ```
+
+`docker compose up -d --build --wait` builds the image from this folder
+instead of downloading the published one.
 
 ## License
 

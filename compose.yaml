@@ -1,7 +1,14 @@
+# The image every service below runs: the published one, for a Raspberry Pi
+# (arm64) or a PC (amd64). "1" follows every 1.x version; write an exact
+# version in its place, such as 1.0.0, to stay on it. Update with:
+#   docker compose pull && docker compose up -d --wait
+# "docker compose up -d --build" builds the image from this folder instead.
+x-image: &image ghcr.io/maxinebotturi/pipelette:1
+
 services:
   pipelette:
+    image: *image
     build: .
-    image: pipelette:dev
     container_name: pipelette
     restart: unless-stopped
     ports:
@@ -32,8 +39,8 @@ services:
   #   docker compose run --rm admin token list
   #   docker compose run --rm admin token revoke backup-nas
   admin:
+    image: *image
     build: .
-    image: pipelette:dev
     profiles:
       - admin
     entrypoint: ["pipelette"]
@@ -58,8 +65,8 @@ services:
   #   docker compose run --rm voice-download                      (lists the voices)
   #   docker compose run --rm voice-download fr_FR-siwis-medium
   voice-download:
+    image: *image
     build: .
-    image: pipelette:dev
     profiles:
       - admin
     entrypoint: ["python", "-m", "piper.download_voices", "--data-dir", "/voices"]
